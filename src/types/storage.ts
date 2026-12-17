@@ -20,6 +20,75 @@ export type AppTheme = 'light' | 'dark' | 'system';
 
 export type TransportMode = 'auto' | 'direct' | 'custom_relay';
 
+export type ShortLinkProviderId =
+  | 'direct'
+  | 'shortio'
+  | 'tinyurl'
+  | 'bitly'
+  | 'dub'
+  | 'custom';
+
+export interface ShortLinkSettings {
+  provider: ShortLinkProviderId;
+  domain: string; // Optional custom branded domain (e.g. for Short.io, Bitly, Dub, TinyURL)
+  customEndpointUrl: string; // For 'custom' provider
+  shortIoUsePublicEndpoint: boolean; // Uses CORS-friendly api.short.io/links/public when true
+}
+
+export interface FileShareMetadata {
+  isShared: boolean;
+  sharedAt: string;
+  shortUrl?: string | null;
+  shortProvider?: ShortLinkProviderId | null;
+  preferredLinkMode?: 'landing' | 'direct';
+}
+
+export interface EncryptedVaultRecord {
+  id: 'primary';
+  version: 1;
+  kdf: 'PBKDF2-SHA256';
+  cipher: 'AES-256-GCM';
+  iterations: number;
+  saltBase64: string;
+  ivBase64: string;
+  ciphertextBase64: string;
+  accountLoginHint?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Sensitive secrets decrypted ONLY into volatile RAM, or encrypted via AES-256-GCM in IndexedDB.
+ * NEVER stored in plaintext anywhere on disk.
+ */
+export interface VaultSecretsPayload {
+  githubToken: string;
+  shortLinkApiKeys: Partial<Record<ShortLinkProviderId, string>>;
+  secureShareAdminToken?: string;
+}
+
+export interface SecureSharePolicy {
+  password?: string;
+  expiresInHours?: number | null; // null = no expiration
+  maxDownloads?: number | null; // null = unlimited
+}
+
+export interface SecureShareLinkRecord {
+  shareCode: string;
+  shareUrl: string;
+  fileId: string;
+  fileName: string;
+  size: number;
+  repository: string;
+  assetId: number;
+  hasPassword: boolean;
+  expiresAt: string | null;
+  maxDownloads: number | null;
+  downloadCount: number;
+  revoked: boolean;
+  createdAt: string;
+}
+
 export interface StorageRepoConfig {
   id: string; // owner/repo
   owner: string;
@@ -55,6 +124,7 @@ export interface StorageFileItem {
   isFavorite: boolean;
   checksum: string | null; // SHA-256 hex digest when available
   downloadCount: number; // Updated from live GitHub Release Asset data
+  shareInfo?: FileShareMetadata | null;
 }
 
 export interface VirtualFolder {
@@ -95,6 +165,9 @@ export interface AppSettings {
   computeChecksumOnUpload: boolean;
   transportMode: TransportMode;
   customRelayUrl: string; // Optional user self-hosted Worker URL (must be https, never 3rd party default)
+  autoLockMinutes: number; // 0 = manual lock only; >0 = lock RAM session after N minutes idle
+  shortLink: ShortLinkSettings; // Non-sensitive provider config (API keys stay strictly in RAM / Encrypted Vault)
+  secureShareWorkerUrl: string; // Optional Cloudflare Worker backend for Section 22 Private Secure Share
 }
 
 export type UploadTaskStatus =

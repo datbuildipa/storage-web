@@ -18,6 +18,71 @@ function attachLocalGithubStreamMiddleware(
       return;
     }
 
+    if (url === '/__local_shortlink' && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+            targetEndpoint: string;
+            headers?: Record<string, string>;
+            body: unknown;
+          };
+          const parsedTarget = new URL(payload.targetEndpoint);
+          const allowedHosts = new Set([
+            'api.tinyurl.com',
+            'api-ssl.bitly.com',
+            'api.short.io',
+            'api.dub.co',
+          ]);
+          if (parsedTarget.protocol !== 'https:' || !allowedHosts.has(parsedTarget.hostname)) {
+            res.statusCode = 403;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ message: 'Disallowed shortener upstream host' }));
+            return;
+          }
+
+          const bodyStr = JSON.stringify(payload.body);
+          const upReq = https.request(
+            {
+              hostname: parsedTarget.hostname,
+              port: 443,
+              path: `${parsedTarget.pathname}${parsedTarget.search}`,
+              method: 'POST',
+              headers: {
+                'User-Agent': 'GitHub-Storage-Manager-Shortener/1.0',
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'Content-Length': String(Buffer.byteLength(bodyStr)),
+                ...(payload.headers || {}),
+              },
+            },
+            (upRes) => {
+              res.statusCode = upRes.statusCode || 502;
+              res.setHeader('Content-Type', 'application/json');
+              upRes.pipe(res);
+            }
+          );
+          upReq.on('error', (err) => {
+            res.statusCode = 502;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ message: err.message }));
+          });
+          upReq.write(bodyStr);
+          upReq.end();
+        } catch (err) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              message: err instanceof Error ? err.message : 'Invalid shortlink relay request',
+            })
+          );
+        }
+      });
+      return;
+    }
+
     if (url.startsWith('/__local_gh_uploads/')) {
       const targetPath = url.replace('/__local_gh_uploads', '');
       const headers: Record<string, string> = {

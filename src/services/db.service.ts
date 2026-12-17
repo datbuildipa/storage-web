@@ -6,6 +6,7 @@ import {
 } from '@/config/constants';
 import type {
   AppSettings,
+  EncryptedVaultRecord,
   RepositoryMetadataDocument,
   StorageRepoConfig,
 } from '@/types/storage';
@@ -28,6 +29,10 @@ interface StorageManagerDB extends DBSchema {
       doc: RepositoryMetadataDocument;
     };
   };
+  encryptedVault: {
+    key: 'primary';
+    value: EncryptedVaultRecord;
+  };
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -42,6 +47,14 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   computeChecksumOnUpload: true,
   transportMode: 'auto',
   customRelayUrl: '',
+  autoLockMinutes: 15,
+  shortLink: {
+    provider: 'direct',
+    domain: '',
+    customEndpointUrl: '',
+    shortIoUsePublicEndpoint: true,
+  },
+  secureShareWorkerUrl: '',
 };
 
 let dbPromise: Promise<IDBPDatabase<StorageManagerDB>> | null = null;
@@ -59,6 +72,9 @@ function getDb(): Promise<IDBPDatabase<StorageManagerDB>> {
         if (!db.objectStoreNames.contains('metadataCache')) {
           db.createObjectStore('metadataCache', { keyPath: 'repository' });
         }
+        if (!db.objectStoreNames.contains('encryptedVault')) {
+          db.createObjectStore('encryptedVault', { keyPath: 'id' });
+        }
       },
     });
   }
@@ -66,15 +82,24 @@ function getDb(): Promise<IDBPDatabase<StorageManagerDB>> {
 }
 
 /**
- * IndexedDB Service strictly stores non-sensitive settings, repository configurations,
- * and cached metadata. NEVER stores Personal Access Tokens in IndexedDB.
+ * IndexedDB Service stores non-sensitive settings, repository configurations,
+ * cached metadata, and AES-256-GCM encrypted vault ciphertext.
+ * NEVER stores plaintext tokens, plaintext API keys, or plaintext passwords.
  */
 export const dbService = {
   async getSettings(): Promise<AppSettings> {
     try {
       const db = await getDb();
       const saved = await db.get('settings', 'app-settings');
-      return saved ? { ...DEFAULT_APP_SETTINGS, ...saved } : { ...DEFAULT_APP_SETTINGS };
+      if (!saved) return { ...DEFAULT_APP_SETTINGS };
+      return {
+        ...DEFAULT_APP_SETTINGS,
+        ...saved,
+        shortLink: {
+          ...DEFAULT_APP_SETTINGS.shortLink,
+          ...(saved.shortLink || {}),
+        },
+      };
     } catch {
       return { ...DEFAULT_APP_SETTINGS };
     }
@@ -139,10 +164,30 @@ export const dbService = {
     await db.clear('metadataCache');
   },
 
+  async getEncryptedVault(): Promise<EncryptedVaultRecord | undefined> {
+    try {
+      const db = await getDb();
+      return await db.get('encryptedVault', 'primary');
+    } catch {
+      return undefined;
+    }
+  },
+
+  async saveEncryptedVault(record: EncryptedVaultRecord): Promise<void> {
+    const db = await getDb();
+    await db.put('encryptedVault', record);
+  },
+
+  async deleteEncryptedVault(): Promise<void> {
+    const db = await getDb();
+    await db.delete('encryptedVault', 'primary');
+  },
+
   async clearAllLocalData(): Promise<void> {
     const db = await getDb();
     await db.clear('metadataCache');
     await db.clear('repositories');
     await db.clear('settings');
+    await db.clear('encryptedVault');
   },
 };

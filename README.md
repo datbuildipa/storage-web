@@ -192,5 +192,58 @@ export default {
 </details>
 
 ### Cam kết Bảo mật
-- **Token chỉ nằm trong RAM**: GitHub Token chỉ tồn tại trong bộ nhớ biến phiên chạy (`Zustand` volatile state), tự động xóa sạch ngay khi đóng tab hoặc bấm Đăng xuất. Không bao giờ ghi plaintext vào `LocalStorage`, `SessionStorage`, `IndexedDB`, URL hay `console.log`.
+- **Token chỉ nằm trong RAM (hoặc Két mã hóa AES-256-GCM)**: Mặc định GitHub Token và các API Key chỉ tồn tại trong bộ nhớ biến phiên chạy (`Zustand` volatile state), tự động xóa sạch ngay khi đóng tab, bấm Khóa phiên hoặc Đăng xuất. Nếu bật tính năng *Ghi nhớ Token trên thiết bị*, dữ liệu được mã hóa bằng **Web Crypto API (`AES-256-GCM` + `PBKDF2-SHA256` 310.000 vòng + Salt/IV ngẫu nhiên)** với mật khẩu mở khóa riêng — tuyệt đối không bao giờ lưu mật khẩu, khóa giải mã hay Token dạng plaintext trong `LocalStorage`, `SessionStorage`, `IndexedDB`, URL hay `console.log`.
 - **Cô lập Metadata tuyệt đối**: Metadata của kho Private chỉ được lưu trong chính kho Private đó. Kho Public và mã nguồn web hoàn toàn không chứa bất kỳ dấu vết nào của file Private.
+
+---
+
+## 9. Setup Wizard & Tự động Khởi tạo Repository (Mục 17)
+
+Ngay sau khi kết nối GitHub lần đầu (hoặc trong trang **Kho lưu trữ -> Tạo Repository mới**):
+- Hệ thống tự động kiểm tra Repository lưu trữ đã tồn tại hay chưa và phân tích quyền tạo Repository của Token.
+- Cho phép tùy chọn **Sử dụng Repository có sẵn** hoặc **Tự động tạo Repository mới** (Private / Public) với tên tùy ý.
+- Tự động khởi tạo `README.md`, cấu trúc `.github-storage/metadata.v1.json`, tạo Release lưu trữ đầu tiên (`storage-YYYY-MM-001`) và kiểm tra quyền truy cập.
+- **Bảo vệ an toàn**: Tuyệt đối không ghi đè Repository đã tồn tại và không tự ý thay đổi trạng thái Private/Public của Repository hiện có.
+
+---
+
+## 10. Két Bảo mật Lưu Token An toàn AES-256-GCM (Mục 18)
+
+- Sử dụng **Web Crypto API** chuẩn trình duyệt:
+  - Dẫn xuất khóa bằng **PBKDF2-SHA256** (`310.000` vòng lặp) với `salt` ngẫu nhiên `16 bytes`.
+  - Mã hóa xác thực **AES-256-GCM** với `IV` ngẫu nhiên `12 bytes`.
+- Chỉ lưu bản mã (`ciphertext`, `salt`, `iv`, `iterations`) trong IndexedDB.
+- Hỗ trợ **Tự động khóa (Auto-Lock)** sau `5 / 15 / 30 / 60` phút không thao tác, **Khóa thủ công** trên thanh Header, **Đổi mật khẩu mở khóa** (tự động sinh Salt/IV mới) và **Xóa Vault khỏi thiết bị**.
+
+---
+
+## 11. Chia sẻ File, Mã QR & Dịch vụ Rút gọn Link Modular (Mục 19 & 20)
+
+- Nút **Chia sẻ (Share)** xuất hiện trực tiếp trên từng dòng file, menu chuột phải (**Context Menu**) và bảng **Chi tiết (Details)**, kèm trang quản lý tập trung **File Đã chia sẻ** (`/files/shared`).
+- Với file **Private**, hệ thống **bắt buộc hiển thị cảnh báo và yêu cầu người dùng xác nhận** trước khi chuyển sang kho Public (tuyệt đối không tự động công khai).
+- Hỗ trợ:
+  - Sao chép link **Trang tải độc lập** hoặc **Link tải trực tiếp**.
+  - Sinh **Mã QR** cục bộ ngay trên trình duyệt (không gửi URL ra máy chủ tạo ảnh QR bên ngoài) và tải ảnh PNG.
+  - Chia sẻ nhanh qua **Telegram, WhatsApp, Email, Zalo / Web Share**.
+  - **Ngừng chia sẻ**: Thu hồi file về kho Private và xóa ngay Asset công khai để vô hiệu hóa đường dẫn cũ.
+- **Short Link Service (Modular)**:
+  - Hỗ trợ `Direct Link` (mặc định), `Short.io` (hỗ trợ CORS trực tiếp trên GitHub Pages qua `api.short.io/links/public`), `TinyURL`, `Bitly`, `Dub.co` và `Custom Endpoint`.
+  - Tích hợp công cụ kiểm tra CORS trực tiếp từng nhà cung cấp trong **Cài đặt**, bảo vệ API Key trong RAM / Vault AES-256-GCM và chặn tuyệt đối việc gửi Token hay URL Private cho bên thứ ba.
+
+---
+
+## 12. Trang Tải File Độc lập Dành cho Người Ngoài (Mục 21)
+
+- Đường dẫn dạng: `https://<username>.github.io/<repo>/share?r=<owner/public-repo>&a=<assetId>`
+- Hoạt động hoàn toàn độc lập với khu vực quản trị:
+  - **Chỉ hiển thị**: Tên file, Icon định dạng, Dung lượng, Ngày cập nhật, Lượt tải thực tế và nút **Tải xuống ngay** (không cần đăng nhập).
+  - **Không hiển thị**: Sidebar quản trị, các file khác, danh sách Repository, danh sách Release, thông tin Private, GitHub Token hay API Key.
+  - Gọi GitHub REST API **không kèm Authorization header**, đảm bảo ngay cả trên cùng trình duyệt của chủ sở hữu cũng không bao giờ lộ thông tin file Private ra trang tải công khai.
+
+---
+
+## 13. Kiến trúc Chia sẻ Bảo mật Nâng cao với Cloudflare Workers (Mục 22)
+
+- Dành cho nhu cầu chia sẻ file **nhưng vẫn giữ nguyên file trong Repository Private**, kèm mật khẩu link, thời hạn hiệu lực, giới hạn số lượt tải và thu hồi tức thời phía server.
+- Mã nguồn Worker tham chiếu đầy đủ đã được cung cấp sẵn tại `workers/secure-share-worker.ts` (sử dụng Cloudflare Workers + KV, giữ `GITHUB_TOKEN` trong biến bí mật của Worker, không bao giờ lộ Token cho người nhận).
+- Chế độ này chỉ mở khóa giao diện tạo link khi đã cấu hình và xác thực kết nối tới Backend Worker hợp lệ trong **Cài đặt** — tuyệt đối không giả lập bảo mật bằng JavaScript phía trình duyệt.

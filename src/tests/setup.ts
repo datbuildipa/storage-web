@@ -38,6 +38,15 @@ if (!window.sessionStorage) {
   });
 }
 
+// Polyfill ResizeObserver for Radix UI primitives in jsdom
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 // Polyfill window.matchMedia for jsdom theme tests
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

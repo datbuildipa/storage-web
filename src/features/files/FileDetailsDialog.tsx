@@ -1,4 +1,4 @@
-import { Copy, Globe, Lock } from 'lucide-react';
+import { Copy, Globe, Lock, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -15,9 +15,11 @@ import type { StorageFileItem } from '@/types/storage';
 export function FileDetailsDialog({
   file,
   onClose,
+  onShare,
 }: {
   file: StorageFileItem | null;
   onClose: () => void;
+  onShare?: (file: StorageFileItem) => void;
 }) {
   const { t, language } = useTranslation();
   if (!file) return null;
@@ -31,7 +33,10 @@ export function FileDetailsDialog({
     { label: 'File ID', value: file.id, copyable: true },
     { label: 'Original Name', value: file.originalName },
     { label: 'GitHub Asset Name', value: file.assetName },
-    { label: 'Size', value: `${formatBytes(file.size)} (${file.size.toLocaleString()} bytes)` },
+    {
+      label: 'Size',
+      value: `${formatBytes(file.size)} (${file.size.toLocaleString()} bytes)`,
+    },
     { label: 'MIME Type', value: file.mimeType },
     { label: 'Virtual Folder', value: file.folderPath },
     { label: 'Repository', value: file.repository },
@@ -41,7 +46,16 @@ export function FileDetailsDialog({
     { label: 'Updated At', value: formatDateTime(file.updatedAt, language) },
     {
       label: 'Public Downloads',
-      value: file.visibility === 'public' ? String(file.downloadCount) : 'N/A (Private)',
+      value:
+        file.visibility === 'public'
+          ? String(file.downloadCount)
+          : 'N/A (Private)',
+    },
+    {
+      label: 'Shared Status',
+      value: file.shareInfo?.isShared
+        ? `Shared (${file.shareInfo.shortUrl || 'Direct/Landing'})`
+        : 'Not listed',
     },
     {
       label: 'SHA-256 Checksum',
@@ -70,7 +84,7 @@ export function FileDetailsDialog({
           </div>
         </DialogHeader>
 
-        <div className="max-h-[65vh] divide-y divide-border overflow-y-auto rounded-lg border border-border text-xs">
+        <div className="max-h-[60vh] divide-y divide-border overflow-y-auto rounded-lg border border-border text-xs">
           {rows.map((row) => (
             <div
               key={row.label}
@@ -97,16 +111,31 @@ export function FileDetailsDialog({
           ))}
         </div>
 
-        {file.visibility === 'public' && file.publicDownloadUrl && (
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={() => copyValue(file.publicDownloadUrl!)}
-          >
-            <Copy className="h-4 w-4" />
-            {t.common.copyLink}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {onShare && (
+            <Button
+              className="flex-1"
+              onClick={() => {
+                const target = file;
+                onClose();
+                onShare(target);
+              }}
+            >
+              <Share2 className="h-4 w-4" />
+              {t.common.share}
+            </Button>
+          )}
+          {file.visibility === 'public' && file.publicDownloadUrl && (
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => copyValue(file.publicDownloadUrl!)}
+            >
+              <Copy className="h-4 w-4" />
+              {t.common.copyLink}
+            </Button>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -9,6 +9,7 @@ import {
   normalizeFolderPath,
 } from '@/utils/format';
 import type {
+  FileShareMetadata,
   FileVisibility,
   StorageFileItem,
   VirtualFolder,
@@ -77,6 +78,30 @@ export const fileManagerService = {
       file.repository,
       file.visibility,
       `chore(storage): rename file ${file.id}`,
+      (draft) => ({
+        ...draft,
+        files: draft.files.map((f) => (f.id === file.id ? updatedFile : f)),
+      })
+    );
+
+    return updatedFile;
+  },
+
+  async updateFileShareInfo(
+    file: StorageFileItem,
+    shareInfo: FileShareMetadata | null
+  ): Promise<StorageFileItem> {
+    const nowIso = new Date().toISOString();
+    const updatedFile: StorageFileItem = {
+      ...file,
+      shareInfo,
+      updatedAt: nowIso,
+    };
+
+    await metadataService.mutateAndSyncMetadata(
+      file.repository,
+      file.visibility,
+      `chore(storage): update share state for ${file.id}`,
       (draft) => ({
         ...draft,
         files: draft.files.map((f) => (f.id === file.id ? updatedFile : f)),

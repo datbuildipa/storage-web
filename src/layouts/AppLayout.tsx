@@ -14,6 +14,7 @@ import {
   Globe,
   LayoutDashboard,
   Lock,
+  LockKeyhole,
   LogOut,
   Menu,
   Moon,
@@ -23,6 +24,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Share2,
   Star,
   Sun,
   Upload,
@@ -48,13 +50,17 @@ import { useSettingsStore } from '@/stores/settings.store';
 import { useStorageStore } from '@/stores/storage.store';
 import { useUploadStore } from '@/stores/upload.store';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useAutoLock } from '@/hooks/useAutoLock';
 import { cn } from '@/utils/cn';
 
 export function AppLayout() {
+  useAutoLock();
   const { t, language, setLanguage } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const rateLimit = useAuthStore((s) => s.rateLimit);
   const sessionExpired = useAuthStore((s) => s.sessionExpired);
+  const hasEncryptedVault = useAuthStore((s) => s.hasEncryptedVault);
+  const lockSession = useAuthStore((s) => s.lockSession);
   const disconnect = useAuthStore((s) => s.disconnect);
 
   const theme = useSettingsStore((s) => s.settings.theme);
@@ -87,6 +93,7 @@ export function AppLayout() {
     { to: '/files/public', label: t.nav.publicFiles, icon: Globe },
     { to: '/files/recent', label: t.nav.recentFiles, icon: Clock },
     { to: '/files/favorites', label: t.nav.favorites, icon: Star },
+    { to: '/files/shared', label: t.nav.sharedFiles, icon: Share2 },
     {
       to: '/uploads',
       label: t.nav.uploadManager,
@@ -296,6 +303,20 @@ export function AppLayout() {
               <span className="hidden sm:inline">{t.common.upload}</span>
             </Button>
 
+            {hasEncryptedVault && (
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => {
+                  lockSession();
+                  toast.info('Đã khóa phiên RAM. Nhập mật khẩu để mở khóa lại.');
+                }}
+                title={t.common.lockVault}
+              >
+                <LockKeyhole className="h-4 w-4 text-amber-500" />
+              </Button>
+            )}
+
             <Button
               variant="ghost"
               size="sm"
@@ -355,8 +376,19 @@ export function AppLayout() {
                     <span>GitHub Profile</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
+                  {hasEncryptedVault && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        lockSession();
+                        toast.info('Đã khóa phiên làm việc.');
+                      }}
+                    >
+                      <LockKeyhole className="h-4 w-4 text-amber-500" />
+                      <span>{t.common.lockVault}</span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
-                    onClick={disconnect}
+                    onClick={() => void disconnect(false)}
                     className="text-destructive focus:text-destructive"
                   >
                     <LogOut className="h-4 w-4" />

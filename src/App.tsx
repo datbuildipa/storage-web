@@ -30,6 +30,11 @@ const ReleasesPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const PublicDownloadPage = lazy(() =>
+  import('@/pages/PublicDownloadPage').then((m) => ({
+    default: m.PublicDownloadPage,
+  }))
+);
 
 function resolveRouterBasename(): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -51,7 +56,6 @@ export function App() {
     void Promise.all([hydrateSettings(), hydrateCachedStorage()]);
   }, [hydrateSettings, hydrateCachedStorage]);
 
-  // Reset setupCompleted flag when user logs out
   useEffect(() => {
     if (!token || !user) {
       setSetupCompleted(false);
@@ -71,17 +75,26 @@ export function App() {
 
   return (
     <BrowserRouter basename={resolveRouterBasename()}>
-      {!isWorkspaceReady ? (
-        <AuthConnectPage onReady={() => setSetupCompleted(true)} />
-      ) : (
-        <Suspense
-          fallback={
-            <div className="flex h-screen w-full items-center justify-center bg-background">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-            </div>
-          }
-        >
-          <Routes>
+      <Suspense
+        fallback={
+          <div className="flex h-screen w-full items-center justify-center bg-background">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        }
+      >
+        <Routes>
+          {/* Section 21: Standalone External Public Download Page (Zero login, isolated from Admin) */}
+          <Route path="share" element={<PublicDownloadPage />} />
+
+          {/* Authenticated Admin Workspace */}
+          {!isWorkspaceReady ? (
+            <Route
+              path="*"
+              element={
+                <AuthConnectPage onReady={() => setSetupCompleted(true)} />
+              }
+            />
+          ) : (
             <Route element={<AppLayout />}>
               <Route index element={<DashboardPage />} />
               <Route path="files" element={<FilesPage scope="all" />} />
@@ -101,15 +114,19 @@ export function App() {
                 path="files/favorites"
                 element={<FilesPage scope="favorites" />}
               />
+              <Route
+                path="files/shared"
+                element={<FilesPage scope="shared" />}
+              />
               <Route path="uploads" element={<UploadManagerPage />} />
               <Route path="repositories" element={<RepositoriesPage />} />
               <Route path="releases" element={<ReleasesPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
-          </Routes>
-        </Suspense>
-      )}
+          )}
+        </Routes>
+      </Suspense>
       <Toaster richColors position="top-right" closeButton />
     </BrowserRouter>
   );

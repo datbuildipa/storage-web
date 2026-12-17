@@ -7,7 +7,13 @@ import type {
   VirtualFolder,
 } from '@/types/storage';
 
-export type FileViewScope = 'all' | 'private' | 'public' | 'recent' | 'favorites';
+export type FileViewScope =
+  | 'all'
+  | 'private'
+  | 'public'
+  | 'recent'
+  | 'favorites'
+  | 'shared';
 
 const MB = 1024 * 1024;
 const GB = 1024 * 1024 * 1024;
@@ -24,7 +30,8 @@ export function useFilteredFiles(params: {
   const hasActiveSearchOrGlobalFilter =
     filters.search.trim().length > 0 ||
     scope === 'recent' ||
-    scope === 'favorites';
+    scope === 'favorites' ||
+    scope === 'shared';
 
   return useMemo(() => {
     const query = filters.search.trim().toLowerCase();
@@ -40,6 +47,7 @@ export function useFilteredFiles(params: {
       if (scope === 'private' && file.visibility !== 'private') return false;
       if (scope === 'public' && file.visibility !== 'public') return false;
       if (scope === 'favorites' && !file.isFavorite) return false;
+      if (scope === 'shared' && !file.shareInfo?.isShared) return false;
 
       if (filters.repository !== 'all' && file.repository !== filters.repository) {
         return false;

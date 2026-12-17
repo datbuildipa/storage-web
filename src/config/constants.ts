@@ -20,7 +20,12 @@ export const METADATA_SCHEMA_VERSION = 1;
 
 // IndexedDB database constants
 export const IDB_NAME = 'github-storage-manager-db';
-export const IDB_VERSION = 1;
+export const IDB_VERSION = 2;
+
+// Web Crypto Vault PBKDF2 + AES-256-GCM parameters (OWASP recommendation)
+export const VAULT_PBKDF2_ITERATIONS = 310_000;
+export const VAULT_SALT_BYTES = 16;
+export const VAULT_IV_BYTES = 12;
 
 // Chunk size for streaming SHA-256 computation without loading large files into RAM
 export const HASH_CHUNK_SIZE_BYTES = 2 * 1024 * 1024; // 2 MiB

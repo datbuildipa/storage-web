@@ -1,4 +1,5 @@
 import { githubClient } from '@/api/github-client';
+import { GITHUB_API_BASE, GITHUB_API_VERSION } from '@/config/constants';
 import type {
   GitHubRateLimitResource,
   GitHubRateLimitResponse,
@@ -11,12 +12,13 @@ export interface AuthValidationResult {
   repositories: GitHubRepository[];
   writableRepositories: GitHubRepository[];
   rateLimit: GitHubRateLimitResource;
+  oauthScopes: string; // Empty string for Fine-grained PATs, comma-separated scopes for Classic PATs
 }
 
 export const authService = {
   /**
-   * Validates a GitHub Personal Access Token, fetches the authenticated user profile,
-   * accessible repositories, and API rate limit.
+   * Validates a GitHub Personal Access Token, inspects OAuth scope headers,
+   * fetches the authenticated user profile, accessible repositories, and API rate limit.
    */
   async validateTokenAndFetchContext(token: string): Promise<AuthValidationResult> {
     const cleanToken = token.trim();
@@ -24,8 +26,32 @@ export const authService = {
       throw new Error('Token cannot be empty');
     }
 
-    const [user, rateLimitRes, repositories] = await Promise.all([
-      githubClient.request<GitHubUser>('/user', { tokenOverride: cleanToken }),
+    // Fetch /user directly first to inspect X-OAuth-Scopes header for repo creation capability detection
+    const userRes = await fetch(`${GITHUB_API_BASE}/user`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${cleanToken}`,
+        'X-GitHub-Api-Version': GITHUB_API_VERSION,
+      },
+      cache: 'no-store',
+    });
+
+    if (!userRes.ok) {
+      let msg = `GitHub authentication failed (${userRes.status})`;
+      try {
+        const body = (await userRes.json()) as { message?: string };
+        if (body?.message) msg = body.message;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+
+    const oauthScopes = userRes.headers.get('x-oauth-scopes') || '';
+    const user = (await userRes.json()) as GitHubUser;
+
+    const [rateLimitRes, repositories] = await Promise.all([
       githubClient.request<GitHubRateLimitResponse>('/rate_limit', {
         tokenOverride: cleanToken,
       }),
@@ -55,6 +81,38 @@ export const authService = {
       repositories,
       writableRepositories,
       rateLimit: rateLimitRes.resources.core || rateLimitRes.rate,
+      oauthScopes,
+    };
+  },
+
+  /**
+   * Determines whether the current token likely has permission to create new repositories.
+   * - Classic PATs expose `X-OAuth-Scopes`: requires `repo` or `public_repo`.
+   * - Fine-grained PATs have empty `X-OAuth-Scopes`: requires account `Administration: Read & write`
+   *   with "All repositories" access; otherwise `POST /user/repos` returns 403/422 which we handle cleanly.
+   */
+  analyzeRepoCreationCapability(oauthScopes: string): {
+    tokenKind: 'classic' | 'fine_grained';
+    canLikelyCreatePrivate: boolean;
+    canLikelyCreatePublic: boolean;
+  } {
+    if (!oauthScopes.trim()) {
+      return {
+        tokenKind: 'fine_grained',
+        canLikelyCreatePrivate: true, // Confirmed definitively when POST /user/repos runs
+        canLikelyCreatePublic: true,
+      };
+    }
+    const scopes = oauthScopes
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const hasFullRepo = scopes.includes('repo');
+    const hasPublicRepo = hasFullRepo || scopes.includes('public_repo');
+    return {
+      tokenKind: 'classic',
+      canLikelyCreatePrivate: hasFullRepo,
+      canLikelyCreatePublic: hasPublicRepo,
     };
   },
 
@@ -63,11 +121,6 @@ export const authService = {
     return res.resources.core || res.rate;
   },
 
-  /**
-   * Attempts to infer the current GitHub Pages hosting repository (`owner/repo`)
-   * when deployed on `https://<owner>.github.io/<repo>/` so we automatically exclude
-   * the website source code repository from storing user files.
-   */
   detectHostedWebRepository(currentLogin?: string): string {
     if (typeof window === 'undefined') return '';
     const { hostname, pathname } = window.location;

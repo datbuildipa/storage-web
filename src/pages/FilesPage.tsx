@@ -21,6 +21,7 @@ import {
   Lock,
   MoreVertical,
   Pencil,
+  Share2,
   Star,
   Trash2,
   Upload,
@@ -54,6 +55,7 @@ import { FileTypeIcon } from '@/components/common/FileTypeIcon';
 import { FilePreviewModal } from '@/features/files/FilePreviewModal';
 import { FileDetailsDialog } from '@/features/files/FileDetailsDialog';
 import { VisibilityTransferDialog } from '@/features/files/VisibilityTransferDialog';
+import { ShareFileDialog } from '@/features/share/ShareFileDialog';
 import { QuickUploadDialog } from '@/features/upload/QuickUploadDialog';
 import { fileManagerService } from '@/services/file-manager.service';
 import { uploadService } from '@/services/upload.service';
@@ -135,6 +137,7 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
   const [previewFile, setPreviewFile] = useState<StorageFileItem | null>(null);
   const [detailsFile, setDetailsFile] = useState<StorageFileItem | null>(null);
   const [transferFile, setTransferFile] = useState<StorageFileItem | null>(null);
+  const [shareFile, setShareFile] = useState<StorageFileItem | null>(null);
 
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -412,7 +415,9 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
           ? t.nav.recentFiles
           : scope === 'favorites'
             ? t.nav.favorites
-            : t.nav.allFiles;
+            : scope === 'shared'
+              ? t.nav.sharedFiles
+              : t.nav.allFiles;
 
   const renderFileMenuItems = (file: StorageFileItem, isContextMenu: boolean) => {
     const Item = isContextMenu ? ContextMenuItem : DropdownMenuItem;
@@ -427,6 +432,10 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
             <span>{t.common.preview}</span>
           </Item>
         )}
+        <Item onClick={() => setShareFile(file)}>
+          <Share2 />
+          <span>{t.common.share}</span>
+        </Item>
         <Item onClick={() => void fileManagerService.downloadFile(file)}>
           <Download />
           <span>{t.common.download}</span>
@@ -515,7 +524,7 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{pageTitle}</h1>
-          {!['recent', 'favorites'].includes(scope) && (
+          {!['recent', 'favorites', 'shared'].includes(scope) && (
             <nav className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
               <button
                 type="button"
@@ -542,7 +551,7 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
         </div>
 
         <div className="flex items-center gap-2">
-          {!['recent', 'favorites'].includes(scope) && (
+          {!['recent', 'favorites', 'shared'].includes(scope) && (
             <Button
               variant="outline"
               size="sm"
@@ -1028,6 +1037,15 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
                         </div>
 
                         <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => setShareFile(file)}
+                            title={t.common.share}
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </Button>
                           {file.visibility === 'public' &&
                             file.publicDownloadUrl && (
                               <Button
@@ -1145,6 +1163,14 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
                         {file.isFavorite && (
                           <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setShareFile(file)}
+                          className="rounded p-1 hover:bg-accent hover:text-foreground"
+                          title={t.common.share}
+                        >
+                          <Share2 className="h-3 w-3" />
+                        </button>
                         {file.visibility === 'public' &&
                           file.publicDownloadUrl && (
                             <button
@@ -1191,7 +1217,7 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
         }
       />
 
-      {/* Preview, Details & Private<->Public Transfer Modals */}
+      {/* Preview, Details, Share & Private<->Public Transfer Modals */}
       <FilePreviewModal
         file={previewFile}
         onClose={() => setPreviewFile(null)}
@@ -1199,10 +1225,15 @@ export function FilesPage({ scope }: { scope: FileViewScope }) {
       <FileDetailsDialog
         file={detailsFile}
         onClose={() => setDetailsFile(null)}
+        onShare={(f) => setShareFile(f)}
       />
       <VisibilityTransferDialog
         file={transferFile}
         onClose={() => setTransferFile(null)}
+      />
+      <ShareFileDialog
+        file={shareFile}
+        onClose={() => setShareFile(null)}
       />
 
       {/* Create Virtual Folder Dialog */}
